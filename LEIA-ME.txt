@@ -1,0 +1,11 @@
+DISCORD LITE V1 - prototipo nao oficial
+Requisitos: Windows 10/11 x64, SDK .NET 8 e Microsoft Edge WebView2 Runtime.
+SDK: https://dotnet.microsoft.com/download/dotnet/8.0
+WebView2: https://developer.microsoft.com/microsoft-edge/webview2/
+Extraia o ZIP e execute Compilar.bat. Abra Publicado\DiscordLite.exe.
+O primeiro build precisa de internet para baixar o pacote NuGet.
+O aplicativo carrega discord.com/app e guarda o perfil local em %LOCALAPPDATA%\DiscordLite\WebProfile. Nao coleta credenciais nem injeta scripts.
+Fechar a janela oculta o app; Sair encerra. Ocultar nao suspende chamadas nem garante economia de RAM.
+O indicador soma memoria privada dos processos do ambiente WebView2 e do aplicativo; nao equivale exatamente a RAM fisica do Gerenciador de Tarefas.
+Compare os clientes separadamente, nos mesmos canais e chamadas, apos cinco minutos.
+Nao compilado nem testado no Windows nesta entrega. Voz, video, notificacoes, login externo e compartilhamento de tela podem nao funcionar. Nao ha instalador ou EXE precompilado. Nao ha garantia de economia de RAM ou de compatibilidade com os termos do Discord. Use o cliente oficial se houver problemas.

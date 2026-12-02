@@ -399,3 +399,15 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# Regras locais anteriores
+
+LICENSE
+LICENSE
+LICENSE
+!/LICENSE
+
+# Discord Lite e WebView2
+Publicado/
+WebProfile/
+*.WebView2/
