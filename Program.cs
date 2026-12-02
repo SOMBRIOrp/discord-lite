@@ -2,8 +2,15 @@ using System.Diagnostics;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-ApplicationConfiguration.Initialize();
-Application.Run(new LiteWindow());
+static class Program
+{
+    [STAThread]
+    static void Main()
+    {
+        ApplicationConfiguration.Initialize();
+        Application.Run(new LiteWindow());
+    }
+}
 
 sealed class LiteWindow : Form
 {
