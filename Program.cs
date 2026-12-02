@@ -1,34 +1,86 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 static class Program
 {
+    const string InstanceName = @"Local\DiscordLite.V1";
+
     [STAThread]
     static void Main()
     {
+        using var reopen = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName + ".Reopen");
+        using var instance = new Mutex(false, InstanceName);
+        bool ownsInstance;
+        try
+        {
+            ownsInstance = instance.WaitOne(0);
+        }
+        catch (AbandonedMutexException)
+        {
+            ownsInstance = true;
+        }
+
+        if (!ownsInstance)
+        {
+            reopen.Set();
+            return;
+        }
+
+        try
+        {
+            RunWindow(reopen);
+        }
+        finally
+        {
+            instance.ReleaseMutex();
+        }
+    }
+
+    static void RunWindow(EventWaitHandle reopen)
+    {
         ApplicationConfiguration.Initialize();
-        Application.Run(new LiteWindow());
+        using var window = new LiteWindow();
+        RegisteredWaitHandle? registration = null;
+        window.Shown += (_, _) =>
+        {
+            registration = ThreadPool.RegisterWaitForSingleObject(
+                reopen, (_, _) => window.RequestRestore(), null, Timeout.Infinite, false);
+        };
+        try
+        {
+            Application.Run(window);
+        }
+        finally
+        {
+            registration?.Unregister(null);
+        }
     }
 }
 
 sealed class LiteWindow : Form
 {
+    const int UseImmersiveDarkMode = 20;
+    const int CaptionColor = 35;
+    const int CaptionTextColor = 36;
+    static readonly Color WindowColor = Color.FromArgb(32, 29, 46);
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
     readonly WebView2 web = new() { Dock = DockStyle.Fill };
     readonly ToolStripLabel memory = new("Iniciando...");
     readonly NotifyIcon tray = new() { Text = "Discord Lite" };
     readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
-    bool exiting;
     public LiteWindow()
     {
         Text = "Discord Lite V1 — não oficial"; Width = 1100; Height = 720;
         MinimumSize = new Size(480, 360);
-        var dark = Color.FromArgb(32, 29, 46);
-        BackColor = dark;
+        BackColor = WindowColor;
         var appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Icon = appIcon ?? SystemIcons.Application;
         tray.Icon = Icon;
-        var iconImage = Icon.ToBitmap();
         var menu = new ContextMenuStrip();
         menu.Items.Add("Abrir", null, (_, _) => RestoreWindow());
         menu.Items.Add("Ocultar", null, (_, _) => Hide());
@@ -36,28 +88,14 @@ sealed class LiteWindow : Form
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(memory);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Sair", null, (_, _) => ExitApp());
+        menu.Items.Add("Sair", null, (_, _) => Close());
         tray.ContextMenuStrip = menu; tray.DoubleClick += (_, _) => RestoreWindow();
         tray.Visible = true;
 
-        var bar = new ToolStrip
-        {
-            GripStyle = ToolStripGripStyle.Hidden,
-            Dock = DockStyle.Top,
-            BackColor = dark,
-            ForeColor = Color.WhiteSmoke,
-            RenderMode = ToolStripRenderMode.System
-        };
-        bar.Items.Add(new ToolStripLabel("Discord Lite", iconImage));
-        var options = new ToolStripButton("Menu") { Alignment = ToolStripItemAlignment.Right };
-        options.Click += (_, _) => menu.Show(bar, new Point(options.Bounds.Right, bar.Height), ToolStripDropDownDirection.BelowLeft);
-        bar.Items.Add(options);
         Controls.Add(web);
-        Controls.Add(bar);
 
         timer.Tick += (_, _) => UpdateMemory();
         Shown += async (_, _) => await StartWeb();
-        FormClosing += (_, e) => { if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
         FormClosed += (_, _) =>
         {
             timer.Stop();
@@ -65,11 +103,27 @@ sealed class LiteWindow : Form
             tray.Dispose();
             menu.Dispose();
             web.Dispose();
-            bar.Dispose();
-            iconImage.Dispose();
             appIcon?.Dispose();
         };
     }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+        {
+            int enabled = 1;
+            DwmSetWindowAttribute(Handle, UseImmersiveDarkMode, ref enabled, sizeof(int));
+        }
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && !SystemInformation.HighContrast)
+        {
+            int background = ColorTranslator.ToWin32(WindowColor);
+            int foreground = ColorTranslator.ToWin32(Color.WhiteSmoke);
+            DwmSetWindowAttribute(Handle, CaptionColor, ref background, sizeof(int));
+            DwmSetWindowAttribute(Handle, CaptionTextColor, ref foreground, sizeof(int));
+        }
+    }
+
     async Task StartWeb()
     {
         try {
@@ -103,6 +157,23 @@ sealed class LiteWindow : Form
             memory.Text = $"Memória privada: {bytes / 1048576.0:F0} MB";
         } catch { memory.Text = "Memória indisponível"; }
     }
-    void RestoreWindow() { Show(); WindowState = FormWindowState.Normal; Activate(); }
-    void ExitApp() { exiting = true; Close(); }
+    public void RequestRestore()
+    {
+        try
+        {
+            BeginInvoke(RestoreWindow);
+        }
+        catch (InvalidOperationException) when (!IsHandleCreated || IsDisposed)
+        {
+            // The window closed while a second launch was requesting activation.
+        }
+    }
+
+    void RestoreWindow()
+    {
+        Show();
+        if (WindowState == FormWindowState.Minimized)
+            WindowState = FormWindowState.Normal;
+        Activate();
+    }
 }
