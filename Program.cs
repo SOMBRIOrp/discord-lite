@@ -16,27 +16,59 @@ sealed class LiteWindow : Form
 {
     readonly WebView2 web = new() { Dock = DockStyle.Fill };
     readonly ToolStripLabel memory = new("Iniciando...");
-    readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "Discord Lite", Visible = true };
+    readonly NotifyIcon tray = new() { Text = "Discord Lite" };
     readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
     bool exiting;
     public LiteWindow()
     {
         Text = "Discord Lite V1 — não oficial"; Width = 1100; Height = 720;
         MinimumSize = new Size(480, 360);
-        var bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Top };
-        bar.Items.Add(new ToolStripButton("Recarregar", null, (_, _) => web.CoreWebView2?.Reload()));
-        bar.Items.Add(new ToolStripButton("Ocultar", null, (_, _) => Hide()));
-        bar.Items.Add(memory);
-        bar.Items.Add(new ToolStripButton("Sair", null, (_, _) => ExitApp()));
-        Controls.Add(web); Controls.Add(bar);
+        var dark = Color.FromArgb(32, 29, 46);
+        BackColor = dark;
+        var appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Icon = appIcon ?? SystemIcons.Application;
+        tray.Icon = Icon;
+        var iconImage = Icon.ToBitmap();
         var menu = new ContextMenuStrip();
         menu.Items.Add("Abrir", null, (_, _) => RestoreWindow());
-        menu.Items.Add("Encerrar", null, (_, _) => ExitApp());
+        menu.Items.Add("Ocultar", null, (_, _) => Hide());
+        menu.Items.Add("Recarregar", null, (_, _) => web.CoreWebView2?.Reload());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(memory);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Sair", null, (_, _) => ExitApp());
         tray.ContextMenuStrip = menu; tray.DoubleClick += (_, _) => RestoreWindow();
+        tray.Visible = true;
+
+        var bar = new ToolStrip
+        {
+            GripStyle = ToolStripGripStyle.Hidden,
+            Dock = DockStyle.Top,
+            BackColor = dark,
+            ForeColor = Color.WhiteSmoke,
+            RenderMode = ToolStripRenderMode.System
+        };
+        bar.Items.Add(new ToolStripLabel("Discord Lite", iconImage));
+        var options = new ToolStripButton("Menu") { Alignment = ToolStripItemAlignment.Right };
+        options.Click += (_, _) => menu.Show(bar, new Point(options.Bounds.Right, bar.Height), ToolStripDropDownDirection.BelowLeft);
+        bar.Items.Add(options);
+        Controls.Add(web);
+        Controls.Add(bar);
+
         timer.Tick += (_, _) => UpdateMemory();
         Shown += async (_, _) => await StartWeb();
         FormClosing += (_, e) => { if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
-        FormClosed += (_, _) => { timer.Stop(); timer.Dispose(); tray.Dispose(); web.Dispose(); };
+        FormClosed += (_, _) =>
+        {
+            timer.Stop();
+            timer.Dispose();
+            tray.Dispose();
+            menu.Dispose();
+            web.Dispose();
+            bar.Dispose();
+            iconImage.Dispose();
+            appIcon?.Dispose();
+        };
     }
     async Task StartWeb()
     {
